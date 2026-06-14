@@ -1,0 +1,122 @@
+{
+  "name": "Müşteri Onboarding Dizisi",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Müşteri Onboarding\nYeni müşteri kaydında Gemini ile kişiselleştirilmiş bir karşılama + sonraki adımlar e-postası üretir ve gönderir.\n\n**Tetikleyici:** POST /webhook/onboard\n**Alanlar:** name, email, plan",
+        "height": 240,
+        "width": 440,
+        "color": 7
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "onboard",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "trigger-webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -760,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Yeni müşteriye sıcak bir karşılama ve ilk 3 adımı anlatan onboarding e-postası yaz. Türkçe.\nİsim: {{ $json.body.name }}\nPaket: {{ $json.body.plan }}\nSADECE JSON:\n{\"subject\":\"\",\"body\":\"\"}",
+              "role": "user"
+            }
+          ]
+        },
+        "options": {},
+        "jsonOutput": true
+      },
+      "id": "gemini",
+      "name": "Gemini",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        40
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "GEMINI_API",
+          "name": "Google Gemini"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.body.email }}",
+        "subject": "={{ $json.content.subject || 'Mesajınız' }}",
+        "message": "={{ $json.content.body || $json.content }}",
+        "options": {}
+      },
+      "id": "gmail-send",
+      "name": "E-posta Gönder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [
+        -280,
+        -80
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "GMAIL_API",
+          "name": "Gmail"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini": {
+      "main": [
+        [
+          {
+            "node": "E-posta Gönder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

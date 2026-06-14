@@ -1,0 +1,147 @@
+{
+  "name": "Fiş/Gider E-postası Kaydı",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Gider Kaydı\nFiş/fatura içeren e-postaları Gemini ile yapısal veriye çevirir (satıcı, tutar, kategori, tarih) ve Sheets gider defterine ekler.\n\n**Tetikleyici:** Yeni Gmail",
+        "height": 240,
+        "width": 440,
+        "color": 7
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {},
+        "options": {}
+      },
+      "id": "trigger-gmail",
+      "name": "Yeni E-posta",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        40
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "GMAIL_API",
+          "name": "Gmail"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Bu e-postadaki gider/fiş bilgisini çıkar: satici, tutar, para_birimi, kategori, tarih. Türkçe.\nİçerik: \"\"\"{{ $json.text || $json.snippet }}\"\"\"\nSADECE JSON:\n{\"satici\":\"\",\"tutar\":0,\"para_birimi\":\"\",\"kategori\":\"\",\"tarih\":\"\"}",
+              "role": "user"
+            }
+          ]
+        },
+        "options": {},
+        "jsonOutput": true
+      },
+      "id": "gemini",
+      "name": "Gemini",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        40
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "GEMINI_API",
+          "name": "Google Gemini"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Giderler",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": []
+        },
+        "options": {}
+      },
+      "id": "sheets-log",
+      "name": "Sheets'e Kaydet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        -280,
+        -80
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "SHEETS_API",
+          "name": "Google Sheets"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Yeni E-posta": {
+      "main": [
+        [
+          {
+            "node": "Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini": {
+      "main": [
+        [
+          {
+            "node": "Sheets'e Kaydet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

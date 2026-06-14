@@ -1,0 +1,164 @@
+{
+  "name": "Günlük Standup Özeti",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Günlük Standup\nHer sabah ekip güncellemelerini (Sheets) Gemini ile derli toplu bir standup özetine çevirir ve Telegram'a yollar.\n\n**Tetikleyici:** Her gün 09:00\n**Sheet:** Standup (kisi, dun, bugun, engel)",
+        "height": 240,
+        "width": 440,
+        "color": 7
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "trigger-schedule",
+      "name": "Her Gün 09:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -760,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Standup",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "sheets-read-standup-oku",
+      "name": "Standup Oku",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        -520,
+        40
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "SHEETS_API",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Aşağıdaki ekip güncellemelerini kısa bir günlük standup özetine çevir; engelleri ayrıca vurgula. Türkçe.\nVeri: \"\"\"{{ JSON.stringify($json) }}\"\"\"",
+              "role": "user"
+            }
+          ]
+        },
+        "options": {},
+        "simplify": true
+      },
+      "id": "gemini",
+      "name": "Gemini",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        -280,
+        40
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "GEMINI_API",
+          "name": "Google Gemini"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=☀️ Günlük standup:\n{{ $json.content }}",
+        "additionalFields": {}
+      },
+      "id": "tg-send",
+      "name": "Telegram Gönder",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -40,
+        -80
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "TELEGRAM_API",
+          "name": "Telegram Bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Her Gün 09:00": {
+      "main": [
+        [
+          {
+            "node": "Standup Oku",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Standup Oku": {
+      "main": [
+        [
+          {
+            "node": "Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini": {
+      "main": [
+        [
+          {
+            "node": "Telegram Gönder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

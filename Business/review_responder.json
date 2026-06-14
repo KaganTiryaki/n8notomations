@@ -1,0 +1,163 @@
+{
+  "name": "Google Yorum Yanıtlayıcı",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Google Yorum Yanıtlayıcı\nYeni Google işletme yorumlarını çeker; Gemini her birine nazik, markaya uygun bir yanıt taslağı yazar ve Sheets onay kuyruğuna ekler.\n\n**Tetikleyici:** Her gün 12:00",
+        "height": 240,
+        "width": 440,
+        "color": 7
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 12
+            }
+          ]
+        }
+      },
+      "id": "trigger-schedule",
+      "name": "Her Gün 12:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -760,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://mybusiness.googleapis.com/v4/YOUR_ACCOUNT/reviews?key=YOUR_GMB_KEY",
+        "options": {}
+      },
+      "id": "http-yorumlar-ek",
+      "name": "Yorumları Çek",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -520,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Aşağıdaki müşteri yorumlarına markaya uygun, içten yanıt taslakları yaz (olumsuzlarda özür+çözüm). Türkçe.\nYorumlar: \"\"\"{{ JSON.stringify($json) }}\"\"\"\nSADECE JSON dizisi:\n[{\"yorum\":\"\",\"yanit\":\"\"}]",
+              "role": "user"
+            }
+          ]
+        },
+        "options": {},
+        "jsonOutput": true
+      },
+      "id": "gemini",
+      "name": "Gemini",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        -280,
+        40
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "GEMINI_API",
+          "name": "Google Gemini"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Yorum Yanitlari",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": []
+        },
+        "options": {}
+      },
+      "id": "sheets-log",
+      "name": "Sheets'e Kaydet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        -40,
+        -80
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "SHEETS_API",
+          "name": "Google Sheets"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Her Gün 12:00": {
+      "main": [
+        [
+          {
+            "node": "Yorumları Çek",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Yorumları Çek": {
+      "main": [
+        [
+          {
+            "node": "Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini": {
+      "main": [
+        [
+          {
+            "node": "Sheets'e Kaydet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

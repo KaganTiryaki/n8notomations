@@ -1,0 +1,117 @@
+{
+  "name": "Rakip Instagram Story Uyarısı",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Rakip Story İzleme\nHer 2 saatte bir izlenen rakip hesapların yeni story'lerini bir izleme servisi/Graph API üzerinden çeker, daha önce görülmemiş olanları Gemini ile özetler (ne paylaşmışlar, kampanya/indirim var mı) ve Telegram'a bildirir.\n\n**Tetikleyici:** Her 2 saat\n**Not:** IG story verisi resmî API ile sınırlı; HTTP node'unu kendi servisinle yapılandır.",
+        "height": 250,
+        "width": 470,
+        "color": 5
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-880, -260]
+    },
+    {
+      "parameters": {
+        "rule": { "interval": [{ "field": "hours", "hoursInterval": 2 }] }
+      },
+      "id": "trigger-schedule",
+      "name": "Her 2 Saat",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-880, 40]
+    },
+    {
+      "parameters": {
+        "url": "https://your-ig-monitor-service.com/api/stories?accounts=rakip1,rakip2",
+        "options": {}
+      },
+      "id": "http-stories",
+      "name": "Story'leri Çek",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-660, 40]
+    },
+    {
+      "parameters": { "fieldToSplitOut": "stories", "options": {} },
+      "id": "split",
+      "name": "Story'lere Ayır",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [-440, 40]
+    },
+    {
+      "parameters": {
+        "dataType": "string",
+        "value1": "={{ $json.id }}",
+        "rules": {
+          "rules": [
+            { "value2": "={{ $workflow.staticData.seen || '' }}", "operation": "notContains" }
+          ]
+        },
+        "fallbackOutput": 1
+      },
+      "id": "switch-new",
+      "name": "Yeni mi?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 1,
+      "position": [-220, 40]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Bir rakip Instagram'da yeni story paylaştı. Aşağıdaki bilgiden işime yarar bir istihbarat özeti çıkar (Türkçe, 1-2 cümle). İndirim/kampanya/yeni ürün varsa vurgula.\n\nHesap: {{ $json.account }}\nMetin/Caption: \"\"\"{{ $json.caption || $json.text }}\"\"\"\n\nSADECE düz metin döndür.",
+              "role": "user"
+            }
+          ]
+        },
+        "simplify": true,
+        "options": {}
+      },
+      "id": "gemini-summary",
+      "name": "Gemini Özet",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [0, 40],
+      "credentials": {
+        "googlePalmApi": { "id": "GEMINI_API", "name": "Google Gemini" }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=👀 Rakip story güncellemesi — {{ $('Story'lere Ayır').item.json.account }}\n\n{{ $json.content }}",
+        "additionalFields": {}
+      },
+      "id": "tg-alert",
+      "name": "Telegram Uyarı",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [220, 40],
+      "credentials": {
+        "telegramApi": { "id": "TELEGRAM_API", "name": "Telegram Bot" }
+      }
+    }
+  ],
+  "connections": {
+    "Her 2 Saat": { "main": [[{ "node": "Story'leri Çek", "type": "main", "index": 0 }]] },
+    "Story'leri Çek": { "main": [[{ "node": "Story'lere Ayır", "type": "main", "index": 0 }]] },
+    "Story'lere Ayır": { "main": [[{ "node": "Yeni mi?", "type": "main", "index": 0 }]] },
+    "Yeni mi?": { "main": [[{ "node": "Gemini Özet", "type": "main", "index": 0 }], []] },
+    "Gemini Özet": { "main": [[{ "node": "Telegram Uyarı", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

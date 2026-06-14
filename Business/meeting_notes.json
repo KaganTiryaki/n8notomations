@@ -1,0 +1,161 @@
+{
+  "name": "Toplantı Notları Özeti",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Toplantı Notları\nGönderilen toplantı transkriptini Gemini ile özetler; kararlar + aksiyon maddeleri + sorumlular çıkarır, Sheets'e kaydeder ve Telegram'a düşer.\n\n**Tetikleyici:** POST /webhook/meeting\n**Alan:** transcript",
+        "height": 240,
+        "width": 440,
+        "color": 7
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "meeting",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "trigger-webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -760,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Şu toplantı transkriptini özetle; ana kararlar ve aksiyon maddelerini (sorumlu + tarih) çıkar. Türkçe.\nTranskript: \"\"\"{{ $json.body.transcript }}\"\"\"\nSADECE JSON:\n{\"ozet\":\"\",\"aksiyonlar\":[]}",
+              "role": "user"
+            }
+          ]
+        },
+        "options": {},
+        "jsonOutput": true
+      },
+      "id": "gemini",
+      "name": "Gemini",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        40
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "GEMINI_API",
+          "name": "Google Gemini"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Toplanti Notlari",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": []
+        },
+        "options": {}
+      },
+      "id": "sheets-log",
+      "name": "Sheets'e Kaydet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        -280,
+        -80
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "SHEETS_API",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=📝 Toplantı özeti:\n{{ $json.content.ozet }}",
+        "additionalFields": {}
+      },
+      "id": "tg-send",
+      "name": "Telegram Gönder",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -280,
+        40
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "TELEGRAM_API",
+          "name": "Telegram Bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini": {
+      "main": [
+        [
+          {
+            "node": "Sheets'e Kaydet",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Telegram Gönder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

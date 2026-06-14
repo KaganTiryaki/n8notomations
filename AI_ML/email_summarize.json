@@ -1,0 +1,147 @@
+{
+  "name": "Müşteri E-postası Özetleme & Duygu Analizi",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Müşteri E-postası Özetleme\nGelen kutusuna düşen her e-postayı Gemini ile özetler; duygu (sentiment), öncelik ve önerilen aksiyon çıkarır. Sheets'e loglar; olumsuz/yüksek öncelikli olanlarda Telegram'a anında uyarı atar.\n\n**Tetikleyici:** Yeni Gmail (her dakika kontrol)",
+        "height": 230,
+        "width": 420,
+        "color": 4
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-680, -240]
+    },
+    {
+      "parameters": {
+        "pollTimes": { "item": [{ "mode": "everyMinute" }] },
+        "simple": false,
+        "filters": {},
+        "options": {}
+      },
+      "id": "trigger-gmail",
+      "name": "Yeni E-posta",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1,
+      "position": [-680, 40],
+      "credentials": {
+        "gmailOAuth2": { "id": "GMAIL_API", "name": "Gmail" }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Sen bir müşteri destek analistisin. Aşağıdaki e-postayı analiz et.\n\nGönderen: {{ $json.from?.text || $json.from }}\nKonu: {{ $json.subject }}\nİçerik: \"\"\"{{ $json.text || $json.snippet }}\"\"\"\n\nÇıkar:\n- summary: 2 cümlelik özet (Türkçe)\n- sentiment: pozitif | notr | negatif\n- priority: dusuk | orta | yuksek\n- category: teknik_sorun | fatura | iade | genel_soru | ovgu | diger\n- action: önerilen bir sonraki adım (kısa, Türkçe)\n\nSADECE şu JSON ile yanıt ver:\n{\"summary\":\"\",\"sentiment\":\"\",\"priority\":\"\",\"category\":\"\",\"action\":\"\"}",
+              "role": "user"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {}
+      },
+      "id": "gemini-analyze",
+      "name": "Gemini Analiz",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [-430, 40],
+      "credentials": {
+        "googlePalmApi": { "id": "GEMINI_API", "name": "Google Gemini" }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "a1", "name": "from", "value": "={{ $('Yeni E-posta').item.json.from?.text || $('Yeni E-posta').item.json.from }}", "type": "string" },
+            { "id": "a2", "name": "subject", "value": "={{ $('Yeni E-posta').item.json.subject }}", "type": "string" },
+            { "id": "a3", "name": "summary", "value": "={{ $json.content.summary }}", "type": "string" },
+            { "id": "a4", "name": "sentiment", "value": "={{ $json.content.sentiment }}", "type": "string" },
+            { "id": "a5", "name": "priority", "value": "={{ $json.content.priority }}", "type": "string" },
+            { "id": "a6", "name": "category", "value": "={{ $json.content.category }}", "type": "string" },
+            { "id": "a7", "name": "action", "value": "={{ $json.content.action }}", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-fields",
+      "name": "Alanları Düzenle",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [-190, 40]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": { "__rl": true, "value": "YOUR_SHEET_ID", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "E-posta Analizi", "mode": "name" },
+        "columns": { "mappingMode": "autoMapInputData", "value": {}, "matchingColumns": [] },
+        "options": {}
+      },
+      "id": "sheets-log",
+      "name": "Sheets'e Logla",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [60, -60],
+      "credentials": {
+        "googleSheetsOAuth2Api": { "id": "SHEETS_API", "name": "Google Sheets" }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": false, "version": 2 },
+          "conditions": [
+            { "id": "c1", "leftValue": "={{ $json.sentiment }}", "rightValue": "negatif", "operator": { "type": "string", "operation": "equals" } },
+            { "id": "c2", "leftValue": "={{ $json.priority }}", "rightValue": "yuksek", "operator": { "type": "string", "operation": "equals" } }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "id": "if-urgent",
+      "name": "Acil mi?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [60, 160]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=🚨 Dikkat gerektiren e-posta\nKimden: {{ $json.from }}\nKonu: {{ $json.subject }}\nDuygu: {{ $json.sentiment }} | Öncelik: {{ $json.priority }}\n\n{{ $json.summary }}\n\n➡️ Önerilen: {{ $json.action }}",
+        "additionalFields": {}
+      },
+      "id": "tg-alert",
+      "name": "Telegram Uyarı",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [300, 160],
+      "credentials": {
+        "telegramApi": { "id": "TELEGRAM_API", "name": "Telegram Bot" }
+      }
+    }
+  ],
+  "connections": {
+    "Yeni E-posta": { "main": [[{ "node": "Gemini Analiz", "type": "main", "index": 0 }]] },
+    "Gemini Analiz": { "main": [[{ "node": "Alanları Düzenle", "type": "main", "index": 0 }]] },
+    "Alanları Düzenle": {
+      "main": [[
+        { "node": "Sheets'e Logla", "type": "main", "index": 0 },
+        { "node": "Acil mi?", "type": "main", "index": 0 }
+      ]]
+    },
+    "Acil mi?": { "main": [[{ "node": "Telegram Uyarı", "type": "main", "index": 0 }], []] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

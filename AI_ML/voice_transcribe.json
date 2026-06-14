@@ -1,0 +1,136 @@
+{
+  "name": "Sesli Not Transkripsiyon & Özet",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Sesli Not → Metin → Özet\nTelegram'a gönderilen sesli mesajı indirir, Gemini ile **transkribe** eder, ardından özet + yapılacaklar listesi çıkarır ve hem kullanıcıya yanıt verir hem Sheets'e loglar.\n\n**Tetikleyici:** Telegram bot'a sesli mesaj\n**Not:** Gemini ses (audio) node'unun binary girişi içe aktarınca UI'da doğrulanmalı.",
+        "height": 250,
+        "width": 440,
+        "color": 4
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-760, -260]
+    },
+    {
+      "parameters": {
+        "updates": ["message"],
+        "additionalFields": { "download": true }
+      },
+      "id": "trigger-tg",
+      "name": "Telegram Sesli Mesaj",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [-760, 40],
+      "credentials": {
+        "telegramApi": { "id": "TELEGRAM_API", "name": "Telegram Bot" }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "audio",
+        "operation": "transcribe",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "inputType": "binary",
+        "binaryPropertyName": "data",
+        "options": {}
+      },
+      "id": "gemini-transcribe",
+      "name": "Gemini Transkripsiyon",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [-500, 40],
+      "credentials": {
+        "googlePalmApi": { "id": "GEMINI_API", "name": "Google Gemini" }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Aşağıdaki sesli not transkriptini işle:\n\"\"\"{{ $json.text }}\"\"\"\n\nÇıkar:\n- title: kısa başlık\n- summary: 2-3 cümle özet\n- todos: yapılacaklar (madde madde, yoksa boş dizi)\n\nSADECE JSON:\n{\"title\":\"\",\"summary\":\"\",\"todos\":[]}",
+              "role": "user"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {}
+      },
+      "id": "gemini-summarize",
+      "name": "Gemini Özet",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [-260, 40],
+      "credentials": {
+        "googlePalmApi": { "id": "GEMINI_API", "name": "Google Gemini" }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Sesli Mesaj').item.json.message.chat.id }}",
+        "text": "=📝 *{{ $json.content.title }}*\n\n{{ $json.content.summary }}\n\n✅ Yapılacaklar:\n{{ ($json.content.todos || []).map(t => '• ' + t).join('\\n') }}",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "id": "tg-reply",
+      "name": "Telegram Yanıt",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [-20, -60],
+      "credentials": {
+        "telegramApi": { "id": "TELEGRAM_API", "name": "Telegram Bot" }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": { "__rl": true, "value": "YOUR_SHEET_ID", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Sesli Notlar", "mode": "name" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Başlık": "={{ $json.content.title }}",
+            "Özet": "={{ $json.content.summary }}",
+            "Transkript": "={{ $('Gemini Transkripsiyon').item.json.text }}"
+          },
+          "matchingColumns": []
+        },
+        "options": {}
+      },
+      "id": "sheets-log",
+      "name": "Sheets'e Logla",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [-20, 140],
+      "credentials": {
+        "googleSheetsOAuth2Api": { "id": "SHEETS_API", "name": "Google Sheets" }
+      }
+    }
+  ],
+  "connections": {
+    "Telegram Sesli Mesaj": { "main": [[{ "node": "Gemini Transkripsiyon", "type": "main", "index": 0 }]] },
+    "Gemini Transkripsiyon": { "main": [[{ "node": "Gemini Özet", "type": "main", "index": 0 }]] },
+    "Gemini Özet": {
+      "main": [[
+        { "node": "Telegram Yanıt", "type": "main", "index": 0 },
+        { "node": "Sheets'e Logla", "type": "main", "index": 0 }
+      ]]
+    }
+  },
+  "settings": { "executionOrder": "v1" }
+}

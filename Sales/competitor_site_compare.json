@@ -1,0 +1,146 @@
+{
+  "name": "Rakip Site Karşılaştırma Kancası",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Rakip Site Karşılaştırma\nProspect'in sitesini bir rakibinkiyle kıyaslar, Gemini farkı 'rakibiniz önde' kancasına çevirir ve Telegram'a düşer.\n\n**Tetikleyici:** POST /webhook/compare\n**Alanlar:** prospect_url, competitor_url",
+        "height": 240,
+        "width": 440,
+        "color": 6
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "compare",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "trigger-webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -760,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.body.prospect_url }}",
+        "options": {}
+      },
+      "id": "http-prospect-sitesi",
+      "name": "Prospect Sitesi",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -520,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Prospect'in sitesi ile bir rakibini kıyasla; rakibin önde olduğu 3 noktayı bul ve bunu nazik bir satış kancasına çevir. Türkçe.\nProspect içerik: \"\"\"{{ $json.data }}\"\"\"\nRakip URL: {{ $('Webhook').item.json.body.competitor_url }}",
+              "role": "user"
+            }
+          ]
+        },
+        "options": {},
+        "simplify": true
+      },
+      "id": "gemini",
+      "name": "Gemini",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        -280,
+        40
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "GEMINI_API",
+          "name": "Google Gemini"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=⚔️ Karşılaştırma kancası:\n{{ $json.content }}",
+        "additionalFields": {}
+      },
+      "id": "tg-send",
+      "name": "Telegram Gönder",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -40,
+        -80
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "TELEGRAM_API",
+          "name": "Telegram Bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Prospect Sitesi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prospect Sitesi": {
+      "main": [
+        [
+          {
+            "node": "Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini": {
+      "main": [
+        [
+          {
+            "node": "Telegram Gönder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

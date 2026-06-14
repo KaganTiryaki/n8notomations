@@ -1,0 +1,135 @@
+{
+  "name": "Günlük E-posta Özeti (Digest)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Günlük E-posta Özeti\nHer sabah 08:00'de son 24 saatte gelen okunmamış e-postaları toplar, Gemini ile tek bir 'günlük brifing'e dönüştürür (öncelik sıralı) ve kendine Gmail + Telegram olarak yollar.\n\n**Tetikleyici:** Her gün 08:00",
+        "height": 220,
+        "width": 430,
+        "color": 4
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-820, -240]
+    },
+    {
+      "parameters": {
+        "rule": { "interval": [{ "triggerAtHour": 8 }] }
+      },
+      "id": "trigger-schedule",
+      "name": "Her Sabah 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-820, 40]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "returnAll": true,
+        "simple": false,
+        "filters": { "q": "is:unread newer_than:1d" },
+        "options": {}
+      },
+      "id": "gmail-get",
+      "name": "Son 24s E-postalar",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [-600, 40],
+      "credentials": {
+        "gmailOAuth2": { "id": "GMAIL_API", "name": "Gmail" }
+      }
+    },
+    {
+      "parameters": {
+        "fieldsToAggregate": {
+          "fieldToAggregate": [
+            { "fieldToAggregate": "from", "renameField": true, "outputFieldName": "from" },
+            { "fieldToAggregate": "subject", "renameField": true, "outputFieldName": "subject" },
+            { "fieldToAggregate": "snippet", "renameField": true, "outputFieldName": "snippet" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "aggregate",
+      "name": "Birleştir",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [-380, 40]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Aşağıda son 24 saatte gelen okunmamış e-postaların listesi var (konu + özet). Bunları benim için tek bir günlük brifinge dönüştür:\n- En önemli 3 maddeyi en üste koy.\n- Aksiyon gerektirenleri ✅ ile işaretle.\n- Bilgilendirme amaçlı olanları kısa tut.\nTürkçe, düz metin, başlıklı.\n\nKonular: {{ JSON.stringify($json.subject) }}\nÖzetler: {{ JSON.stringify($json.snippet) }}\nGönderenler: {{ JSON.stringify($json.from) }}",
+              "role": "user"
+            }
+          ]
+        },
+        "simplify": true,
+        "options": {}
+      },
+      "id": "gemini-digest",
+      "name": "Gemini Brifing",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [-160, 40],
+      "credentials": {
+        "googlePalmApi": { "id": "GEMINI_API", "name": "Google Gemini" }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "ben@ornek.com",
+        "subject": "=📬 Günlük E-posta Brifingi — {{ $today.toFormat('dd.MM.yyyy') }}",
+        "message": "={{ $json.content }}",
+        "options": {}
+      },
+      "id": "gmail-send",
+      "name": "Brifingi Gönder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [80, -60],
+      "credentials": {
+        "gmailOAuth2": { "id": "GMAIL_API", "name": "Gmail" }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=📬 Günlük Brifing\n\n{{ $json.content }}",
+        "additionalFields": {}
+      },
+      "id": "tg-send",
+      "name": "Telegram Brifing",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [80, 140],
+      "credentials": {
+        "telegramApi": { "id": "TELEGRAM_API", "name": "Telegram Bot" }
+      }
+    }
+  ],
+  "connections": {
+    "Her Sabah 08:00": { "main": [[{ "node": "Son 24s E-postalar", "type": "main", "index": 0 }]] },
+    "Son 24s E-postalar": { "main": [[{ "node": "Birleştir", "type": "main", "index": 0 }]] },
+    "Birleştir": { "main": [[{ "node": "Gemini Brifing", "type": "main", "index": 0 }]] },
+    "Gemini Brifing": {
+      "main": [[
+        { "node": "Brifingi Gönder", "type": "main", "index": 0 },
+        { "node": "Telegram Brifing", "type": "main", "index": 0 }
+      ]]
+    }
+  },
+  "settings": { "executionOrder": "v1" }
+}

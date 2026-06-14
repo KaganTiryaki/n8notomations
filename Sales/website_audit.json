@@ -1,0 +1,186 @@
+{
+  "name": "Web Sitesi Denetimi → Satış Kancası",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Web Sitesi Denetimi\nGelen bir işletme URL'sini çeker, Gemini ile zayıf yönlerini (mobil uyum, hız, tasarım, çağrı) bir satış kancasına çevirir; Sheets'e kaydeder ve Telegram'a düşer.\n\n**Tetikleyici:** POST /webhook/site-audit\n**Alan:** url",
+        "height": 240,
+        "width": 440,
+        "color": 4
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "site-audit",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "trigger-webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -760,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.body.url }}",
+        "options": {}
+      },
+      "id": "http-siteyi-ek",
+      "name": "Siteyi Çek",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -520,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Sen bir web tasarım satış danışmanısın. Şu işletmenin sitesini değerlendirdin (HTML/içerik aşağıda). Eksiklerini (mobil uyum, hız, güven, çağrı butonu, SEO) sırala ve bunları nazik bir satış kancasına çevir. Türkçe, 120 kelime.\n\nURL: {{ $('Webhook').item.json.body.url }}\nİçerik özeti: \"\"\"{{ $json.data }}\"\"\"\n\nSADECE JSON:\n{\"subject\":\"\",\"body\":\"\",\"hook\":\"\"}",
+              "role": "user"
+            }
+          ]
+        },
+        "options": {},
+        "jsonOutput": true
+      },
+      "id": "gemini",
+      "name": "Gemini",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        -280,
+        40
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "GEMINI_API",
+          "name": "Google Gemini"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Site Denetimleri",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": []
+        },
+        "options": {}
+      },
+      "id": "sheets-log",
+      "name": "Sheets'e Kaydet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        -40,
+        -80
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "SHEETS_API",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=🔎 Site denetimi hazır\n{{ $json.content.hook }}",
+        "additionalFields": {}
+      },
+      "id": "tg-send",
+      "name": "Telegram Gönder",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -40,
+        40
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "TELEGRAM_API",
+          "name": "Telegram Bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Siteyi Çek",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Siteyi Çek": {
+      "main": [
+        [
+          {
+            "node": "Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini": {
+      "main": [
+        [
+          {
+            "node": "Sheets'e Kaydet",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Telegram Gönder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

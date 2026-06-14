@@ -1,0 +1,84 @@
+{
+  "name": "YouTube Yüklemesini Facebook'a Çapraz Paylaş",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## YouTube → Facebook\nKanalının YouTube RSS akışına yeni video düştüğünde Gemini ile Facebook'a uygun bir paylaşım metni yazar ve Facebook Sayfası'na video linkiyle paylaşır.\n\n**Tetikleyici:** YouTube kanal RSS (ücretsiz, API anahtarı gerekmez)\nRSS: youtube.com/feeds/videos.xml?channel_id=KANAL_ID",
+        "height": 240,
+        "width": 460,
+        "color": 5
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-820, -250]
+    },
+    {
+      "parameters": {
+        "feedUrl": "https://www.youtube.com/feeds/videos.xml?channel_id=YOUR_CHANNEL_ID",
+        "pollTimes": { "item": [{ "mode": "everyX", "value": 15, "unit": "minutes" }] }
+      },
+      "id": "trigger-rss",
+      "name": "Yeni YouTube Videosu",
+      "type": "n8n-nodes-base.rssFeedReadTrigger",
+      "typeVersion": 1,
+      "position": [-820, 40]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Yeni bir YouTube videosu yayınlandı. Facebook Sayfası için merak uyandıran, emoji'li, 2-3 cümlelik bir paylaşım metni yaz (Türkçe). Sonuna 3 hashtag ekle. İzleyiciyi videoyu açmaya teşvik et ama spoiler verme.\n\nVideo başlığı: {{ $json.title }}\nLink: {{ $json.link }}\n\nSADECE düz metin döndür.",
+              "role": "user"
+            }
+          ]
+        },
+        "simplify": true,
+        "options": {}
+      },
+      "id": "gemini-caption",
+      "name": "Gemini FB Metni",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [-580, 40],
+      "credentials": {
+        "googlePalmApi": { "id": "GEMINI_API", "name": "Google Gemini" }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v19.0/YOUR_PAGE_ID/feed",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "message", "value": "={{ $json.content }}" },
+            { "name": "link", "value": "={{ $('Yeni YouTube Videosu').item.json.link }}" },
+            { "name": "access_token", "value": "YOUR_PAGE_ACCESS_TOKEN" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "http-facebook",
+      "name": "Facebook Paylaş",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-340, 40]
+    }
+  ],
+  "connections": {
+    "Yeni YouTube Videosu": { "main": [[{ "node": "Gemini FB Metni", "type": "main", "index": 0 }]] },
+    "Gemini FB Metni": { "main": [[{ "node": "Facebook Paylaş", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

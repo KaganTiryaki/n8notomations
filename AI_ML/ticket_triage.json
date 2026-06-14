@@ -1,0 +1,149 @@
+{
+  "name": "Destek Talebi Aciliyet Sınıflandırma (Triage)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Destek Talebi Triage\nGelen destek talebini Gemini ile sınıflandırır (aciliyet, kategori, önerilen ekip) ve aciliyete göre yönlendirir:\n- **kritik** → Telegram acil bildirim\n- diğer → Google Sheets kuyruğu\n\n**Tetikleyici:** POST /webhook/ticket\n**Alanlar:** subject, body, customer",
+        "height": 250,
+        "width": 420,
+        "color": 4
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-720, -260]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ticket",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "trigger-webhook",
+      "name": "Talep Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-720, 40]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Sen bir destek masası triage uzmanısın. Aşağıdaki talebi sınıflandır.\n\nMüşteri: {{ $json.body.customer }}\nKonu: {{ $json.body.subject }}\nDetay: \"\"\"{{ $json.body.body }}\"\"\"\n\nKurallar:\n- urgency: kritik (sistem çökmüş/veri kaybı/güvenlik), yuksek (iş engelleniyor), orta (kısmi etki), dusuk (soru/istek)\n- category: teknik | fatura | hesap | ozellik_talebi | diger\n- team: muhendislik | finans | musteri_basari\n- reason: tek cümlelik gerekçe (Türkçe)\n\nSADECE JSON:\n{\"urgency\":\"\",\"category\":\"\",\"team\":\"\",\"reason\":\"\"}",
+              "role": "user"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {}
+      },
+      "id": "gemini-classify",
+      "name": "Gemini Sınıflandır",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [-470, 40],
+      "credentials": {
+        "googlePalmApi": { "id": "GEMINI_API", "name": "Google Gemini" }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "a1", "name": "customer", "value": "={{ $('Talep Webhook').item.json.body.customer }}", "type": "string" },
+            { "id": "a2", "name": "subject", "value": "={{ $('Talep Webhook').item.json.body.subject }}", "type": "string" },
+            { "id": "a3", "name": "urgency", "value": "={{ $json.content.urgency }}", "type": "string" },
+            { "id": "a4", "name": "category", "value": "={{ $json.content.category }}", "type": "string" },
+            { "id": "a5", "name": "team", "value": "={{ $json.content.team }}", "type": "string" },
+            { "id": "a6", "name": "reason", "value": "={{ $json.content.reason }}", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-fields",
+      "name": "Alanları Düzenle",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [-230, 40]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": { "caseSensitive": false, "version": 2 },
+                "conditions": [
+                  { "id": "r1", "leftValue": "={{ $json.urgency }}", "rightValue": "kritik", "operator": { "type": "string", "operation": "equals" } }
+                ],
+                "combinator": "and"
+              },
+              "outputKey": "Kritik"
+            }
+          ]
+        },
+        "options": { "fallbackOutput": "extra" }
+      },
+      "id": "switch-urgency",
+      "name": "Aciliyete Göre",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [10, 40]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=🔴 KRİTİK TALEP — {{ $json.team }}\nMüşteri: {{ $json.customer }}\nKonu: {{ $json.subject }}\nKategori: {{ $json.category }}\nGerekçe: {{ $json.reason }}",
+        "additionalFields": {}
+      },
+      "id": "tg-critical",
+      "name": "Telegram Acil",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [250, -60],
+      "credentials": {
+        "telegramApi": { "id": "TELEGRAM_API", "name": "Telegram Bot" }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": { "__rl": true, "value": "YOUR_SHEET_ID", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Talep Kuyruğu", "mode": "name" },
+        "columns": { "mappingMode": "autoMapInputData", "value": {}, "matchingColumns": [] },
+        "options": {}
+      },
+      "id": "sheets-queue",
+      "name": "Kuyruğa Ekle",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [250, 140],
+      "credentials": {
+        "googleSheetsOAuth2Api": { "id": "SHEETS_API", "name": "Google Sheets" }
+      }
+    }
+  ],
+  "connections": {
+    "Talep Webhook": { "main": [[{ "node": "Gemini Sınıflandır", "type": "main", "index": 0 }]] },
+    "Gemini Sınıflandır": { "main": [[{ "node": "Alanları Düzenle", "type": "main", "index": 0 }]] },
+    "Alanları Düzenle": { "main": [[{ "node": "Aciliyete Göre", "type": "main", "index": 0 }]] },
+    "Aciliyete Göre": {
+      "main": [
+        [{ "node": "Telegram Acil", "type": "main", "index": 0 }],
+        [{ "node": "Kuyruğa Ekle", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": { "executionOrder": "v1" }
+}

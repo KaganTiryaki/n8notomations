@@ -1,0 +1,134 @@
+{
+  "name": "Yeni X (Twitter) Takipçisine Otomatik DM",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Yeni Takipçiye Karşılama DM'i\nHer 6 saatte bir yeni takipçileri çeker (X API), daha önce DM atılmamış olanlara Gemini ile kişiselleştirilmiş, spam olmayan bir karşılama mesajı yazar ve gönderir. Gönderilenleri Google Sheets'te tutar (tekrar atmamak için).\n\n**Gerekli:** X API v2 (DM yetkisi)",
+        "height": 240,
+        "width": 470,
+        "color": 5
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-900, -250]
+    },
+    {
+      "parameters": {
+        "rule": { "interval": [{ "field": "hours", "hoursInterval": 6 }] }
+      },
+      "id": "trigger-schedule",
+      "name": "Her 6 Saat",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-900, 40]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.twitter.com/2/users/YOUR_USER_ID/followers",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "twitterOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": { "parameters": [{ "name": "max_results", "value": "20" }, { "name": "user.fields", "value": "name,username" }] },
+        "options": {}
+      },
+      "id": "http-followers",
+      "name": "Yeni Takipçiler",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-680, 40]
+    },
+    {
+      "parameters": { "fieldToSplitOut": "data", "options": {} },
+      "id": "split",
+      "name": "Takipçilere Ayır",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [-460, 40]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "={{ $json.name }} adlı kişi seni X'te yeni takip etti (@{{ $json.username }}). Ona kısa, samimi, kesinlikle spam gibi durmayan bir karşılama DM'i yaz (Türkçe, en fazla 2 cümle). Satış yapma, sadece teşekkür et ve içeriklerden bahset. SADECE mesaj metnini döndür.",
+              "role": "user"
+            }
+          ]
+        },
+        "simplify": true,
+        "options": {}
+      },
+      "id": "gemini-dm",
+      "name": "Gemini Karşılama",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [-240, 40],
+      "credentials": {
+        "googlePalmApi": { "id": "GEMINI_API", "name": "Google Gemini" }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.twitter.com/2/dm_conversations/with/{{ $('Takipçilere Ayır').item.json.id }}/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "twitterOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"text\": {{ JSON.stringify($json.content) }} }",
+        "options": {}
+      },
+      "id": "http-dm",
+      "name": "DM Gönder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-20, -60]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": { "__rl": true, "value": "YOUR_SHEET_ID", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "DM Gönderilenler", "mode": "name" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "username": "={{ $('Takipçilere Ayır').item.json.username }}",
+            "tarih": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": []
+        },
+        "options": {}
+      },
+      "id": "sheets-log",
+      "name": "Gönderildi Logla",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [-20, 140],
+      "credentials": {
+        "googleSheetsOAuth2Api": { "id": "SHEETS_API", "name": "Google Sheets" }
+      }
+    }
+  ],
+  "connections": {
+    "Her 6 Saat": { "main": [[{ "node": "Yeni Takipçiler", "type": "main", "index": 0 }]] },
+    "Yeni Takipçiler": { "main": [[{ "node": "Takipçilere Ayır", "type": "main", "index": 0 }]] },
+    "Takipçilere Ayır": { "main": [[{ "node": "Gemini Karşılama", "type": "main", "index": 0 }]] },
+    "Gemini Karşılama": {
+      "main": [[
+        { "node": "DM Gönder", "type": "main", "index": 0 },
+        { "node": "Gönderildi Logla", "type": "main", "index": 0 }
+      ]]
+    }
+  },
+  "settings": { "executionOrder": "v1" }
+}

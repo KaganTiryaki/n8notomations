@@ -1,0 +1,165 @@
+{
+  "name": "Fatura Hatırlatma",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Fatura Hatırlatma\nHer gün vadesi geçen/yaklaşan faturalar için Gemini ile nazik hatırlatma e-postası üretir ve gönderir.\n\n**Tetikleyici:** Her gün 11:00\n**Sheet:** Faturalar (client, email, amount, due)",
+        "height": 240,
+        "width": 440,
+        "color": 7
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 11
+            }
+          ]
+        }
+      },
+      "id": "trigger-schedule",
+      "name": "Her Gün 11:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -760,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Faturalar",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "sheets-read-faturalar-oku",
+      "name": "Faturaları Oku",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        -520,
+        40
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "SHEETS_API",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Vadesi yaklaşan/geçen fatura için nazik bir ödeme hatırlatma e-postası yaz. Türkçe.\nMüşteri: {{ $json.client }}\nTutar: {{ $json.amount }}\nVade: {{ $json.due }}\nSADECE JSON:\n{\"subject\":\"\",\"body\":\"\"}",
+              "role": "user"
+            }
+          ]
+        },
+        "options": {},
+        "jsonOutput": true
+      },
+      "id": "gemini",
+      "name": "Gemini",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        -280,
+        40
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "GEMINI_API",
+          "name": "Google Gemini"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email || 'YOUR_TEST_EMAIL' }}",
+        "subject": "={{ $json.content.subject || 'Mesajınız' }}",
+        "message": "={{ $json.content.body || $json.content }}",
+        "options": {}
+      },
+      "id": "gmail-send",
+      "name": "E-posta Gönder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [
+        -40,
+        -80
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "GMAIL_API",
+          "name": "Gmail"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Her Gün 11:00": {
+      "main": [
+        [
+          {
+            "node": "Faturaları Oku",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Faturaları Oku": {
+      "main": [
+        [
+          {
+            "node": "Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini": {
+      "main": [
+        [
+          {
+            "node": "E-posta Gönder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

@@ -1,0 +1,144 @@
+{
+  "name": "Otomatik Takip E-postaları",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Takip E-postaları\nHer gün 10:00'da bir Google Sheet'teki potansiyel müşterileri tarar; durumu 'beklemede' ve son temas 3+ gün önce olanlara Gemini ile kişiselleştirilmiş takip e-postası yazar, Gmail ile gönderir ve sheet'i günceller.\n\n**Tetikleyici:** Her gün 10:00\n**Sheet sütunları:** name, email, company, status, last_contact, note",
+        "height": 250,
+        "width": 450,
+        "color": 4
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-820, -260]
+    },
+    {
+      "parameters": {
+        "rule": { "interval": [{ "triggerAtHour": 10 }] }
+      },
+      "id": "trigger-schedule",
+      "name": "Her Sabah 10:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-820, 40]
+    },
+    {
+      "parameters": {
+        "documentId": { "__rl": true, "value": "YOUR_SHEET_ID", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Leadler", "mode": "name" },
+        "options": {}
+      },
+      "id": "sheets-read",
+      "name": "Leadleri Oku",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [-600, 40],
+      "credentials": {
+        "googleSheetsOAuth2Api": { "id": "SHEETS_API", "name": "Google Sheets" }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": false, "version": 2 },
+          "conditions": [
+            { "id": "c1", "leftValue": "={{ $json.status }}", "rightValue": "beklemede", "operator": { "type": "string", "operation": "equals" } },
+            { "id": "c2", "leftValue": "={{ $json.last_contact }}", "rightValue": "={{ $today.minus({ days: 3 }).toFormat('yyyy-MM-dd') }}", "operator": { "type": "string", "operation": "lte" } }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "filter-due",
+      "name": "Takip Gerekenler",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2,
+      "position": [-380, 40]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Aşağıdaki potansiyel müşteriye samimi ama profesyonel, kısa (en fazla 120 kelime) bir takip e-postası yaz. Türkçe. Baskıcı olma, değer öner.\n\nİsim: {{ $json.name }}\nŞirket: {{ $json.company }}\nÖnceki not: {{ $json.note }}\n\nSADECE JSON:\n{\"subject\":\"\",\"body\":\"\"}",
+              "role": "user"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {}
+      },
+      "id": "gemini-write",
+      "name": "Gemini Takip Yaz",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [-160, 40],
+      "credentials": {
+        "googlePalmApi": { "id": "GEMINI_API", "name": "Google Gemini" }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Takip Gerekenler').item.json.email }}",
+        "subject": "={{ $json.content.subject }}",
+        "message": "={{ $json.content.body }}",
+        "options": {}
+      },
+      "id": "gmail-send",
+      "name": "E-posta Gönder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [80, -60],
+      "credentials": {
+        "gmailOAuth2": { "id": "GMAIL_API", "name": "Gmail" }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": { "__rl": true, "value": "YOUR_SHEET_ID", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Leadler", "mode": "name" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "email": "={{ $('Takip Gerekenler').item.json.email }}",
+            "status": "takip_yapildi",
+            "last_contact": "={{ $today.toFormat('yyyy-MM-dd') }}"
+          },
+          "matchingColumns": ["email"]
+        },
+        "options": {}
+      },
+      "id": "sheets-update",
+      "name": "Sheet Güncelle",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [80, 140],
+      "credentials": {
+        "googleSheetsOAuth2Api": { "id": "SHEETS_API", "name": "Google Sheets" }
+      }
+    }
+  ],
+  "connections": {
+    "Her Sabah 10:00": { "main": [[{ "node": "Leadleri Oku", "type": "main", "index": 0 }]] },
+    "Leadleri Oku": { "main": [[{ "node": "Takip Gerekenler", "type": "main", "index": 0 }]] },
+    "Takip Gerekenler": { "main": [[{ "node": "Gemini Takip Yaz", "type": "main", "index": 0 }]] },
+    "Gemini Takip Yaz": {
+      "main": [[
+        { "node": "E-posta Gönder", "type": "main", "index": 0 },
+        { "node": "Sheet Güncelle", "type": "main", "index": 0 }
+      ]]
+    }
+  },
+  "settings": { "executionOrder": "v1" }
+}

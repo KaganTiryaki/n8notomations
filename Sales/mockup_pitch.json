@@ -1,0 +1,122 @@
+{
+  "name": "Site Mockup Teklif Metni",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Mockup Teklif Metni\nİşletmenin sektörüne göre 'yeni siteniz böyle görünebilir' diyen ikna edici bir teklif e-postası yazar ve gönderir.\n\n**Tetikleyici:** POST /webhook/mockup\n**Alanlar:** name, email, sector",
+        "height": 240,
+        "width": 440,
+        "color": 4
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mockup",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "trigger-webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -760,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Şu işletmeye, sektörüne uygun modern bir web sitesinin (bölümler, renkler, çağrı butonları) nasıl görüneceğini anlatan kısa, heyecan verici bir teklif e-postası yaz. Türkçe, 130 kelime.\n\nİsim: {{ $json.body.name }}\nSektör: {{ $json.body.sector }}\nSADECE JSON:\n{\"subject\":\"\",\"body\":\"\"}",
+              "role": "user"
+            }
+          ]
+        },
+        "options": {},
+        "jsonOutput": true
+      },
+      "id": "gemini",
+      "name": "Gemini",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        40
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "GEMINI_API",
+          "name": "Google Gemini"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.body.email || 'YOUR_TEST_EMAIL' }}",
+        "subject": "={{ $json.content.subject || 'Mesajınız' }}",
+        "message": "={{ $json.content.body || $json.content }}",
+        "options": {}
+      },
+      "id": "gmail-send",
+      "name": "E-posta Gönder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [
+        -280,
+        -80
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "GMAIL_API",
+          "name": "Gmail"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini": {
+      "main": [
+        [
+          {
+            "node": "E-posta Gönder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

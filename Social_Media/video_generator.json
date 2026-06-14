@@ -1,0 +1,202 @@
+{
+  "name": "Görselden Otomatik Kısa Video Üretimi",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Otomatik Kısa Video (Görsel Tabanlı)\nBir Google Sheet'teki konu kuyruğundan sıradaki konuyu alır → Gemini ile viral başlık/açıklama + 4 sahnelik görsel prompt'ları üretir → her sahne için görsel oluşturur (görsel API) → görselleri videoya birleştirir (video API) → Google Drive'a yükler ve Sheet'i 'Üretildi' olarak günceller.\n\n**Tetikleyici:** Her gün 11:00\n**Gerekli:** Görsel üretim + video birleştirme servisi (HTTP node'larında yapılandır)",
+        "height": 280,
+        "width": 500,
+        "color": 5
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-960, -300]
+    },
+    {
+      "parameters": {
+        "rule": { "interval": [{ "triggerAtHour": 11 }] }
+      },
+      "id": "trigger-schedule",
+      "name": "Her Gün 11:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-960, 40]
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "documentId": { "__rl": true, "value": "YOUR_SHEET_ID", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Konu Kuyruğu", "mode": "name" },
+        "filtersUI": { "values": [{ "lookupColumn": "Durum", "lookupValue": "Bekliyor" }] },
+        "options": {}
+      },
+      "id": "sheets-topic",
+      "name": "Sıradaki Konu",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [-740, 40],
+      "credentials": {
+        "googleSheetsOAuth2Api": { "id": "SHEETS_API", "name": "Google Sheets" }
+      }
+    },
+    {
+      "parameters": {
+        "maxItems": 1
+      },
+      "id": "limit",
+      "name": "İlk Konu",
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [-540, 40]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Sen viral YouTube Shorts üreticisisin. Konu: \"{{ $json.Konu }}\". \n\nÜret:\n- title: merak uyandıran, konuyu ele vermeyen başlık, sonunda #shorts\n- description: kısa açıklama + 3 hashtag\n- scenes: 4 sahnelik dizi; her sahne için görsel üretim prompt'u (İngilizce, sinematik, detaylı) ve 1 cümlelik Türkçe anlatım (voiceover)\n\nSADECE JSON:\n{\"title\":\"\",\"description\":\"\",\"scenes\":[{\"image_prompt\":\"\",\"voiceover\":\"\"}]}",
+              "role": "user"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {}
+      },
+      "id": "gemini-script",
+      "name": "Gemini Senaryo",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [-340, 40],
+      "credentials": {
+        "googlePalmApi": { "id": "GEMINI_API", "name": "Google Gemini" }
+      }
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "content.scenes",
+        "options": {}
+      },
+      "id": "split-scenes",
+      "name": "Sahnelere Ayır",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [-140, 40]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://your-image-api.com/generate",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"prompt\": {{ JSON.stringify($json.image_prompt) }}, \"size\": \"1024x1792\" }",
+        "options": {}
+      },
+      "id": "http-image",
+      "name": "Sahne Görseli Üret",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [60, 40]
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "id": "aggregate-scenes",
+      "name": "Görselleri Topla",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [260, 40]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://your-video-api.com/render",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"title\": {{ JSON.stringify($('Gemini Senaryo').item.json.content.title) }}, \"images\": {{ JSON.stringify($json.data.map(d => d.image_url)) }}, \"voiceovers\": {{ JSON.stringify($('Gemini Senaryo').item.json.content.scenes.map(s => s.voiceover)) }} }",
+        "options": {}
+      },
+      "id": "http-video",
+      "name": "Videoyu Birleştir",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 40]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": { "__rl": true, "value": "={{ $json.video_url }}", "mode": "url" },
+        "options": {}
+      },
+      "id": "http-download",
+      "name": "Videoyu İndir",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [660, 40]
+    },
+    {
+      "parameters": {
+        "name": "={{ $('Gemini Senaryo').item.json.content.title }}.mp4",
+        "driveId": { "__rl": true, "value": "My Drive", "mode": "list" },
+        "folderId": { "__rl": true, "value": "YOUR_FOLDER_ID", "mode": "id" },
+        "options": {}
+      },
+      "id": "drive-upload",
+      "name": "Drive'a Yükle",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [860, 40],
+      "credentials": {
+        "googleDriveOAuth2Api": { "id": "GDRIVE_API", "name": "Google Drive" }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": { "__rl": true, "value": "YOUR_SHEET_ID", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Konu Kuyruğu", "mode": "name" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Konu": "={{ $('İlk Konu').item.json.Konu }}",
+            "Durum": "Üretildi"
+          },
+          "matchingColumns": ["Konu"]
+        },
+        "options": {}
+      },
+      "id": "sheets-update",
+      "name": "Kuyruğu Güncelle",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [1060, 40],
+      "credentials": {
+        "googleSheetsOAuth2Api": { "id": "SHEETS_API", "name": "Google Sheets" }
+      }
+    }
+  ],
+  "connections": {
+    "Her Gün 11:00": { "main": [[{ "node": "Sıradaki Konu", "type": "main", "index": 0 }]] },
+    "Sıradaki Konu": { "main": [[{ "node": "İlk Konu", "type": "main", "index": 0 }]] },
+    "İlk Konu": { "main": [[{ "node": "Gemini Senaryo", "type": "main", "index": 0 }]] },
+    "Gemini Senaryo": { "main": [[{ "node": "Sahnelere Ayır", "type": "main", "index": 0 }]] },
+    "Sahnelere Ayır": { "main": [[{ "node": "Sahne Görseli Üret", "type": "main", "index": 0 }]] },
+    "Sahne Görseli Üret": { "main": [[{ "node": "Görselleri Topla", "type": "main", "index": 0 }]] },
+    "Görselleri Topla": { "main": [[{ "node": "Videoyu Birleştir", "type": "main", "index": 0 }]] },
+    "Videoyu Birleştir": { "main": [[{ "node": "Videoyu İndir", "type": "main", "index": 0 }]] },
+    "Videoyu İndir": { "main": [[{ "node": "Drive'a Yükle", "type": "main", "index": 0 }]] },
+    "Drive'a Yükle": { "main": [[{ "node": "Kuyruğu Güncelle", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

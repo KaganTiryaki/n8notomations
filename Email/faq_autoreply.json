@@ -1,0 +1,124 @@
+{
+  "name": "SSS Otomatik Yanıt",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## SSS Otomatik Yanıt\nGelen e-postanın sık sorulan bir soru olup olmadığını Gemini ile kontrol eder. Bilgi tabanından güvenle yanıtlanabiliyorsa Gmail taslağı oluşturur (otomatik gönderim yerine taslak — güvenli). Aksi halde 'insan-gerekli' etiketi atar.\n\n**Tetikleyici:** Yeni Gmail",
+        "height": 240,
+        "width": 440,
+        "color": 4
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-780, -250]
+    },
+    {
+      "parameters": {
+        "pollTimes": { "item": [{ "mode": "everyMinute" }] },
+        "simple": false,
+        "filters": { "labelIds": ["INBOX"] },
+        "options": {}
+      },
+      "id": "trigger-gmail",
+      "name": "Yeni E-posta",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1,
+      "position": [-780, 40],
+      "credentials": {
+        "gmailOAuth2": { "id": "GMAIL_API", "name": "Gmail" }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Sen bir müşteri destek asistanısın. Bilgi tabanını kullanarak gelen e-postanın yanıtlanıp yanıtlanamayacağına karar ver.\n\n=== BİLGİ TABANI ===\n1. Çalışma saatleri: Hafta içi 09:00-18:00.\n2. Kargo süresi: 2-4 iş günü, kargo ücretsiz.\n3. İade: 14 gün içinde koşulsuz iade.\n4. Ödeme: Kredi kartı, havale, kapıda ödeme.\n5. Destek: destek@ornek.com\n====================\n\nGelen e-posta:\nKonu: {{ $json.subject }}\nİçerik: \"\"\"{{ $json.text || $json.snippet }}\"\"\"\n\nKurallar:\n- Yanıt SADECE bilgi tabanından çıkıyorsa is_faq=true ver, uydurma.\n- answer: nazik, profesyonel Türkçe yanıt (uygun değilse boş).\n- confidence: 0-1 arası güven.\n\nSADECE JSON:\n{\"is_faq\":false,\"answer\":\"\",\"confidence\":0}",
+              "role": "user"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {}
+      },
+      "id": "gemini-faq",
+      "name": "Gemini SSS Kontrol",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [-520, 40],
+      "credentials": {
+        "googlePalmApi": { "id": "GEMINI_API", "name": "Google Gemini" }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "version": 2 },
+          "conditions": [
+            { "id": "c1", "leftValue": "={{ $json.content.is_faq }}", "rightValue": true, "operator": { "type": "boolean", "operation": "true", "singleValue": true } },
+            { "id": "c2", "leftValue": "={{ $json.content.confidence }}", "rightValue": 0.7, "operator": { "type": "number", "operation": "gte" } }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-faq",
+      "name": "Güvenle Yanıtlanır mı?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [-280, 40]
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "=Re: {{ $('Yeni E-posta').item.json.subject }}",
+        "message": "={{ $json.content.answer }}\n\nSaygılarımızla,\nDestek Ekibi",
+        "options": { "sendTo": "={{ $('Yeni E-posta').item.json.from?.value?.[0]?.address || $('Yeni E-posta').item.json.from }}" }
+      },
+      "id": "gmail-draft",
+      "name": "Yanıt Taslağı",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [-40, -60],
+      "credentials": {
+        "gmailOAuth2": { "id": "GMAIL_API", "name": "Gmail" }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "addLabels",
+        "messageId": "={{ $('Yeni E-posta').item.json.id }}",
+        "labelIds": ["YOUR_HUMAN_LABEL_ID"]
+      },
+      "id": "gmail-label",
+      "name": "İnsan-Gerekli Etiketle",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [-40, 140],
+      "credentials": {
+        "gmailOAuth2": { "id": "GMAIL_API", "name": "Gmail" }
+      }
+    }
+  ],
+  "connections": {
+    "Yeni E-posta": { "main": [[{ "node": "Gemini SSS Kontrol", "type": "main", "index": 0 }]] },
+    "Gemini SSS Kontrol": { "main": [[{ "node": "Güvenle Yanıtlanır mı?", "type": "main", "index": 0 }]] },
+    "Güvenle Yanıtlanır mı?": {
+      "main": [
+        [{ "node": "Yanıt Taslağı", "type": "main", "index": 0 }],
+        [{ "node": "İnsan-Gerekli Etiketle", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": { "executionOrder": "v1" }
+}

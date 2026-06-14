@@ -1,0 +1,107 @@
+{
+  "name": "Aylık Sosyal Medya Raporu",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Aylık Sosyal Medya Raporu\nHer ayın 1'inde, ay boyunca bir Google Sheet'e loglanan metrikleri (gönderi, erişim, etkileşim) toplar, Gemini ile yöneticiye sunulacak anlatısal bir rapor + öneriler üretir ve Gmail ile yollar.\n\n**Tetikleyici:** Her ayın 1'i, 09:00\n**Sheet:** tarih, platform, gonderi, erisim, etkilesim, takipci_artisi",
+        "height": 250,
+        "width": 470,
+        "color": 5
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-820, -260]
+    },
+    {
+      "parameters": {
+        "rule": { "interval": [{ "field": "months", "triggerAtDayOfMonth": 1, "triggerAtHour": 9 }] }
+      },
+      "id": "trigger-schedule",
+      "name": "Ayın 1'i 09:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-820, 40]
+    },
+    {
+      "parameters": {
+        "documentId": { "__rl": true, "value": "YOUR_SHEET_ID", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Metrikler", "mode": "name" },
+        "options": {}
+      },
+      "id": "sheets-read",
+      "name": "Metrikleri Oku",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [-600, 40],
+      "credentials": {
+        "googleSheetsOAuth2Api": { "id": "SHEETS_API", "name": "Google Sheets" }
+      }
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "id": "aggregate",
+      "name": "Tüm Veriyi Topla",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [-380, 40]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Aşağıda geçen ayın sosyal medya metrikleri (JSON) var. Bir yöneticiye sunulacak Türkçe aylık rapor yaz:\n1. Yönetici özeti (3-4 cümle)\n2. Platform bazında öne çıkanlar\n3. En iyi performans gösteren içerik türü\n4. Gelecek ay için 3 somut öneri\nBaşlıklı, düz metin.\n\nVeri: {{ JSON.stringify($json.data) }}",
+              "role": "user"
+            }
+          ]
+        },
+        "simplify": true,
+        "options": {}
+      },
+      "id": "gemini-report",
+      "name": "Gemini Rapor",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [-160, 40],
+      "credentials": {
+        "googlePalmApi": { "id": "GEMINI_API", "name": "Google Gemini" }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "yonetim@ornek.com",
+        "subject": "=📊 Aylık Sosyal Medya Raporu — {{ $now.minus({ months: 1 }).toFormat('MMMM yyyy') }}",
+        "message": "={{ $json.content }}",
+        "options": {}
+      },
+      "id": "gmail-send",
+      "name": "Raporu Gönder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [60, 40],
+      "credentials": {
+        "gmailOAuth2": { "id": "GMAIL_API", "name": "Gmail" }
+      }
+    }
+  ],
+  "connections": {
+    "Ayın 1'i 09:00": { "main": [[{ "node": "Metrikleri Oku", "type": "main", "index": 0 }]] },
+    "Metrikleri Oku": { "main": [[{ "node": "Tüm Veriyi Topla", "type": "main", "index": 0 }]] },
+    "Tüm Veriyi Topla": { "main": [[{ "node": "Gemini Rapor", "type": "main", "index": 0 }]] },
+    "Gemini Rapor": { "main": [[{ "node": "Raporu Gönder", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

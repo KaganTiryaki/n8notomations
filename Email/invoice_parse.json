@@ -1,0 +1,135 @@
+{
+  "name": "Fatura E-postası Ayrıştırma",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Fatura Ayrıştırma\n'fatura/invoice' etiketli e-postaları izler, Gemini ile yapısal veriye çevirir (satıcı, tutar, vade, kalemler) ve muhasebe defterine (Google Sheets) ekler. Vade 7 günden yakınsa Telegram'a hatırlatma atar.\n\n**Tetikleyici:** Yeni Gmail (etiket filtreli)",
+        "height": 240,
+        "width": 430,
+        "color": 4
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-740, -250]
+    },
+    {
+      "parameters": {
+        "pollTimes": { "item": [{ "mode": "everyMinute" }] },
+        "simple": false,
+        "filters": { "q": "subject:(fatura OR invoice) newer_than:2d" },
+        "options": {}
+      },
+      "id": "trigger-gmail",
+      "name": "Fatura E-postası",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1,
+      "position": [-740, 40],
+      "credentials": {
+        "gmailOAuth2": { "id": "GMAIL_API", "name": "Gmail" }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Aşağıdaki fatura e-postasından yapısal veri çıkar. Tutarları sayı olarak ver, tarihleri YYYY-MM-DD formatında.\n\nKonu: {{ $json.subject }}\nGönderen: {{ $json.from?.text || $json.from }}\nİçerik: \"\"\"{{ $json.text || $json.snippet }}\"\"\"\n\nBulamadığın alanı null bırak. SADECE JSON:\n{\"vendor\":\"\",\"invoice_number\":\"\",\"issue_date\":\"\",\"due_date\":\"\",\"currency\":\"\",\"subtotal\":0,\"tax\":0,\"total\":0,\"line_items\":[{\"desc\":\"\",\"qty\":0,\"unit_price\":0}]}",
+              "role": "user"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {}
+      },
+      "id": "gemini-extract",
+      "name": "Gemini Ayrıştır",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [-490, 40],
+      "credentials": {
+        "googlePalmApi": { "id": "GEMINI_API", "name": "Google Gemini" }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": { "__rl": true, "value": "YOUR_SHEET_ID", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Faturalar", "mode": "name" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Satıcı": "={{ $json.content.vendor }}",
+            "Fatura No": "={{ $json.content.invoice_number }}",
+            "Tarih": "={{ $json.content.issue_date }}",
+            "Vade": "={{ $json.content.due_date }}",
+            "Para Birimi": "={{ $json.content.currency }}",
+            "Toplam": "={{ $json.content.total }}"
+          },
+          "matchingColumns": []
+        },
+        "options": {}
+      },
+      "id": "sheets-ledger",
+      "name": "Deftere Ekle",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [-250, -60],
+      "credentials": {
+        "googleSheetsOAuth2Api": { "id": "SHEETS_API", "name": "Google Sheets" }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "version": 2 },
+          "conditions": [
+            { "id": "c1", "leftValue": "={{ $json.content.due_date }}", "rightValue": "={{ $today.plus({ days: 7 }).toFormat('yyyy-MM-dd') }}", "operator": { "type": "string", "operation": "lte" } }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-due",
+      "name": "Vade Yakın mı?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [-250, 140]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=💸 Vadesi yaklaşan fatura\nSatıcı: {{ $json.content.vendor }}\nTutar: {{ $json.content.total }} {{ $json.content.currency }}\nVade: {{ $json.content.due_date }}",
+        "additionalFields": {}
+      },
+      "id": "tg-due",
+      "name": "Vade Hatırlatma",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [-10, 140],
+      "credentials": {
+        "telegramApi": { "id": "TELEGRAM_API", "name": "Telegram Bot" }
+      }
+    }
+  ],
+  "connections": {
+    "Fatura E-postası": { "main": [[{ "node": "Gemini Ayrıştır", "type": "main", "index": 0 }]] },
+    "Gemini Ayrıştır": {
+      "main": [[
+        { "node": "Deftere Ekle", "type": "main", "index": 0 },
+        { "node": "Vade Yakın mı?", "type": "main", "index": 0 }
+      ]]
+    },
+    "Vade Yakın mı?": { "main": [[{ "node": "Vade Hatırlatma", "type": "main", "index": 0 }], []] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

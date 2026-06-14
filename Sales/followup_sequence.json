@@ -1,0 +1,125 @@
+{
+  "name": "3 Adımlı Takip Dizisi",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 3 Adımlı Takip\nHer gün cevap vermeyen lead'lere sıradaki takip mesajını (1/2/3) Gemini ile üretip gönderir.\n\n**Tetikleyici:** Her gün 10:00\n**Sheet:** Leadler (email, step, status)",
+        "height": 240,
+        "width": 440,
+        "color": 4
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 10
+            }
+          ]
+        }
+      },
+      "id": "trigger-schedule",
+      "name": "Her Gün 10:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -760,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Bir lead'e gönderilecek {{ $json.step || 1 }}. takip mesajını yaz. 1=hatırlatma, 2=değer/örnek, 3=son şans. Kısa, nazik, Türkçe.\n\nİsim: {{ $json.name }}\nSADECE JSON:\n{\"subject\":\"\",\"body\":\"\"}",
+              "role": "user"
+            }
+          ]
+        },
+        "options": {},
+        "jsonOutput": true
+      },
+      "id": "gemini",
+      "name": "Gemini",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        40
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "GEMINI_API",
+          "name": "Google Gemini"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email || 'YOUR_TEST_EMAIL' }}",
+        "subject": "={{ $json.content.subject || 'Mesajınız' }}",
+        "message": "={{ $json.content.body || $json.content }}",
+        "options": {}
+      },
+      "id": "gmail-send",
+      "name": "E-posta Gönder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [
+        -280,
+        -80
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "GMAIL_API",
+          "name": "Gmail"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Her Gün 10:00": {
+      "main": [
+        [
+          {
+            "node": "Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini": {
+      "main": [
+        [
+          {
+            "node": "E-posta Gönder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

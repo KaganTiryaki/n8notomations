@@ -1,0 +1,103 @@
+{
+  "name": "Blog → LinkedIn + X Otomatik Paylaşım",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Blog → LinkedIn + X\nBlog RSS akışına yeni yazı düştüğünde Gemini ile platforma özel metinler üretir (LinkedIn için profesyonel, X için kısa+hashtag) ve ikisine de paylaşır.\n\n**Tetikleyici:** Blog RSS akışı (ücretsiz)\n**Gerekli:** LinkedIn & X API erişimi (HTTP node'larında)",
+        "height": 240,
+        "width": 450,
+        "color": 5
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-820, -250]
+    },
+    {
+      "parameters": {
+        "feedUrl": "https://senin-blogun.com/rss.xml",
+        "pollTimes": { "item": [{ "mode": "everyX", "value": 30, "unit": "minutes" }] }
+      },
+      "id": "trigger-rss",
+      "name": "Yeni Blog Yazısı",
+      "type": "n8n-nodes-base.rssFeedReadTrigger",
+      "typeVersion": 1,
+      "position": [-820, 40]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Aşağıdaki blog yazısı için iki sosyal medya paylaşımı üret.\n\nBaşlık: {{ $json.title }}\nLink: {{ $json.link }}\nÖzet: \"\"\"{{ $json.contentSnippet || $json.content }}\"\"\"\n\nKurallar:\n- linkedin: profesyonel ton, 2-3 paragraf, sonunda linki ekle, 3 ilgili hashtag.\n- twitter: en fazla 270 karakter, dikkat çekici, link + 2 hashtag.\nTürkçe.\n\nSADECE JSON:\n{\"linkedin\":\"\",\"twitter\":\"\"}",
+              "role": "user"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {}
+      },
+      "id": "gemini-compose",
+      "name": "Gemini Metin Üret",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [-580, 40],
+      "credentials": {
+        "googlePalmApi": { "id": "GEMINI_API", "name": "Google Gemini" }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.linkedin.com/v2/ugcPosts",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "linkedInOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"author\": \"urn:li:person:YOUR_URN\",\n  \"lifecycleState\": \"PUBLISHED\",\n  \"specificContent\": {\n    \"com.linkedin.ugc.ShareContent\": {\n      \"shareCommentary\": { \"text\": {{ JSON.stringify($json.content.linkedin) }} },\n      \"shareMediaCategory\": \"NONE\"\n    }\n  },\n  \"visibility\": { \"com.linkedin.ugc.MemberNetworkVisibility\": \"PUBLIC\" }\n}",
+        "options": {}
+      },
+      "id": "http-linkedin",
+      "name": "LinkedIn Paylaş",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-340, -60]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.twitter.com/2/tweets",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "twitterOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"text\": {{ JSON.stringify($json.content.twitter) }} }",
+        "options": {}
+      },
+      "id": "http-twitter",
+      "name": "X (Twitter) Paylaş",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-340, 140]
+    }
+  ],
+  "connections": {
+    "Yeni Blog Yazısı": { "main": [[{ "node": "Gemini Metin Üret", "type": "main", "index": 0 }]] },
+    "Gemini Metin Üret": {
+      "main": [[
+        { "node": "LinkedIn Paylaş", "type": "main", "index": 0 },
+        { "node": "X (Twitter) Paylaş", "type": "main", "index": 0 }
+      ]]
+    }
+  },
+  "settings": { "executionOrder": "v1" }
+}

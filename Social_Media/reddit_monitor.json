@@ -1,0 +1,138 @@
+{
+  "name": "Reddit Anahtar Kelime & Upvote Uyarısı",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Reddit İzleme\nBelirli bir subreddit'i veya arama terimini her 30 dk'da bir tarar (Reddit'in ücretsiz public JSON endpoint'i). Eşik üstü upvote alan gönderileri Gemini ile değerlendirir (senin işine alaka) ve alakalı olanları Telegram'a düşer.\n\n**Tetikleyici:** Her 30 dk (zamanlanmış)",
+        "height": 240,
+        "width": 460,
+        "color": 5
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-860, -250]
+    },
+    {
+      "parameters": {
+        "rule": { "interval": [{ "field": "minutes", "minutesInterval": 30 }] }
+      },
+      "id": "trigger-schedule",
+      "name": "Her 30 dk",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-860, 40]
+    },
+    {
+      "parameters": {
+        "url": "https://www.reddit.com/r/automation/search.json?q=n8n&restrict_sr=1&sort=new&limit=25",
+        "options": {}
+      },
+      "id": "http-reddit",
+      "name": "Reddit Çek",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-640, 40]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "data.children",
+        "options": {}
+      },
+      "id": "split",
+      "name": "Gönderilere Ayır",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [-420, 40]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "version": 2 },
+          "conditions": [
+            { "id": "c1", "leftValue": "={{ $json.data.ups }}", "rightValue": 50, "operator": { "type": "number", "operation": "gte" } }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "filter-ups",
+      "name": "50+ Upvote",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2,
+      "position": [-200, 40]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Bir Reddit gönderisi yüksek ilgi gördü. Bunun bir n8n/otomasyon geliştiricisi için ilgi çekici olup olmadığını değerlendir.\n\nBaşlık: {{ $json.data.title }}\nMetin: \"\"\"{{ ($json.data.selftext || '').slice(0,800) }}\"\"\"\nUpvote: {{ $json.data.ups }}\n\nSADECE JSON:\n{\"relevant\":false,\"why\":\"\",\"one_line\":\"\"}",
+              "role": "user"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {}
+      },
+      "id": "gemini-eval",
+      "name": "Gemini Değerlendir",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [20, 40],
+      "credentials": {
+        "googlePalmApi": { "id": "GEMINI_API", "name": "Google Gemini" }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "version": 2 },
+          "conditions": [
+            { "id": "c1", "leftValue": "={{ $json.content.relevant }}", "rightValue": true, "operator": { "type": "boolean", "operation": "true", "singleValue": true } }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-relevant",
+      "name": "Alakalı mı?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [240, 40]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=🔥 Reddit'te ilgi çeken gönderi\n{{ $('Gönderilere Ayır').item.json.data.title }}\n👍 {{ $('Gönderilere Ayır').item.json.data.ups }} upvote\n\n{{ $json.content.one_line }}\nhttps://reddit.com{{ $('Gönderilere Ayır').item.json.data.permalink }}",
+        "additionalFields": {}
+      },
+      "id": "tg-alert",
+      "name": "Telegram Uyarı",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [460, -60],
+      "credentials": {
+        "telegramApi": { "id": "TELEGRAM_API", "name": "Telegram Bot" }
+      }
+    }
+  ],
+  "connections": {
+    "Her 30 dk": { "main": [[{ "node": "Reddit Çek", "type": "main", "index": 0 }]] },
+    "Reddit Çek": { "main": [[{ "node": "Gönderilere Ayır", "type": "main", "index": 0 }]] },
+    "Gönderilere Ayır": { "main": [[{ "node": "50+ Upvote", "type": "main", "index": 0 }]] },
+    "50+ Upvote": { "main": [[{ "node": "Gemini Değerlendir", "type": "main", "index": 0 }]] },
+    "Gemini Değerlendir": { "main": [[{ "node": "Alakalı mı?", "type": "main", "index": 0 }]] },
+    "Alakalı mı?": { "main": [[{ "node": "Telegram Uyarı", "type": "main", "index": 0 }], []] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

@@ -1,0 +1,164 @@
+{
+  "name": "Form Çeviri & Yönlendirme",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Form Çeviri & Yönlendirme\nÇok dilli bir iletişim formundan gelen mesajları Gemini ile tespit edip Türkçe + İngilizce'ye çevirir, Google Sheets'e loglar ve ekibe Gmail ile bildirir.\n\n**Tetikleyici:** POST /webhook/contact-form\n**Beklenen alanlar:** name, email, message",
+        "height": 250,
+        "width": 420,
+        "color": 4
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-640, -260]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "contact-form",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "trigger-webhook",
+      "name": "Form Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-640, 40]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Sen çok dilli bir müşteri-iletişim asistanısın. Aşağıdaki form mesajını analiz et.\n\nGönderen: {{ $json.body.name }}\nE-posta: {{ $json.body.email }}\nMesaj: \"\"\"{{ $json.body.message }}\"\"\"\n\nGörevlerin:\n1. Mesajın dilini tespit et.\n2. Mesajı akıcı Türkçe'ye çevir.\n3. Mesajı akıcı İngilizce'ye çevir.\n4. Tek cümlelik bir özet çıkar.\n5. Niyeti sınıflandır: bilgi_talebi | teklif_talebi | sikayet | is_birligi | diger\n\nSADECE şu JSON formatında yanıt ver:\n{\"detected_language\":\"\",\"translation_tr\":\"\",\"translation_en\":\"\",\"summary\":\"\",\"intent\":\"\"}",
+              "role": "user"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {}
+      },
+      "id": "gemini-translate",
+      "name": "Gemini Çeviri",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [-380, 40],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "GEMINI_API",
+          "name": "Google Gemini"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "a1", "name": "name", "value": "={{ $('Form Webhook').item.json.body.name }}", "type": "string" },
+            { "id": "a2", "name": "email", "value": "={{ $('Form Webhook').item.json.body.email }}", "type": "string" },
+            { "id": "a3", "name": "language", "value": "={{ $json.content.detected_language }}", "type": "string" },
+            { "id": "a4", "name": "tr", "value": "={{ $json.content.translation_tr }}", "type": "string" },
+            { "id": "a5", "name": "en", "value": "={{ $json.content.translation_en }}", "type": "string" },
+            { "id": "a6", "name": "intent", "value": "={{ $json.content.intent }}", "type": "string" },
+            { "id": "a7", "name": "summary", "value": "={{ $json.content.summary }}", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-fields",
+      "name": "Alanları Düzenle",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [-140, 40]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": { "__rl": true, "value": "YOUR_SHEET_ID", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Gelen Formlar", "mode": "name" },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": []
+        },
+        "options": {}
+      },
+      "id": "sheets-log",
+      "name": "Sheets'e Logla",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [120, -60],
+      "credentials": {
+        "googleSheetsOAuth2Api": { "id": "SHEETS_API", "name": "Google Sheets" }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "ekip@ornek.com",
+        "subject": "=Yeni form mesajı ({{ $json.intent }}) — {{ $json.name }}",
+        "message": "=Gönderen: {{ $json.name }} <{{ $json.email }}>\nTespit edilen dil: {{ $json.language }}\nNiyet: {{ $json.intent }}\n\n— Özet —\n{{ $json.summary }}\n\n— Türkçe —\n{{ $json.tr }}\n\n— English —\n{{ $json.en }}",
+        "options": {}
+      },
+      "id": "gmail-notify",
+      "name": "Ekibe Bildir",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [120, 140],
+      "credentials": {
+        "gmailOAuth2": { "id": "GMAIL_API", "name": "Gmail" }
+      }
+    },
+    {
+      "parameters": {
+        "content": "### Hata Yönetimi\nGemini veya çıktı node'u hata verirse Telegram'a uyarı düşer.",
+        "height": 160,
+        "width": 300,
+        "color": 3
+      },
+      "id": "note-err",
+      "name": "Hata Notu",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-380, 300]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=⚠️ Form çeviri otomasyonu hata verdi: {{ $json.error?.message || 'bilinmeyen hata' }}",
+        "additionalFields": {}
+      },
+      "id": "tg-error",
+      "name": "Telegram Hata",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [-140, 340],
+      "credentials": {
+        "telegramApi": { "id": "TELEGRAM_API", "name": "Telegram Bot" }
+      }
+    }
+  ],
+  "connections": {
+    "Form Webhook": { "main": [[{ "node": "Gemini Çeviri", "type": "main", "index": 0 }]] },
+    "Gemini Çeviri": {
+      "main": [[{ "node": "Alanları Düzenle", "type": "main", "index": 0 }]],
+      "onError": [[{ "node": "Telegram Hata", "type": "main", "index": 0 }]]
+    },
+    "Alanları Düzenle": {
+      "main": [[
+        { "node": "Sheets'e Logla", "type": "main", "index": 0 },
+        { "node": "Ekibe Bildir", "type": "main", "index": 0 }
+      ]]
+    }
+  },
+  "settings": { "executionOrder": "v1" }
+}

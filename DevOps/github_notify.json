@@ -1,0 +1,116 @@
+{
+  "name": "GitHub Commit Akıllı Bildirim",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## GitHub Commit → Akıllı Bildirim\nİzlenen repoya push geldiğinde commit'leri Gemini ile sade Türkçe'ye çevirir (ne değişti, riskli bir şey var mı), ardından ekibe Telegram bildirimi atar ve bir Google Sheet'e changelog olarak loglar.\n\n**Tetikleyici:** GitHub push (webhook)",
+        "height": 230,
+        "width": 460,
+        "color": 2
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-820, -240]
+    },
+    {
+      "parameters": {
+        "authentication": "accessToken",
+        "owner": { "__rl": true, "value": "YOUR_GITHUB_USER", "mode": "name" },
+        "repository": { "__rl": true, "value": "YOUR_REPO", "mode": "name" },
+        "events": ["push"],
+        "options": {}
+      },
+      "id": "trigger-github",
+      "name": "GitHub Push",
+      "type": "n8n-nodes-base.githubTrigger",
+      "typeVersion": 1,
+      "position": [-820, 40],
+      "credentials": {
+        "githubApi": { "id": "GITHUB_API", "name": "GitHub" }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Bir GitHub push'unun commit listesi aşağıda. Teknik olmayan bir ekibin de anlayacağı sade Türkçe bir özet çıkar.\n\nRepo: {{ $json.body.repository.full_name }}\nBranch: {{ $json.body.ref }}\nGönderen: {{ $json.body.pusher.name }}\nCommit'ler: {{ JSON.stringify($json.body.commits.map(c => c.message)) }}\n\nÇıkar:\n- summary: 2-3 cümle, ne değişti\n- risk: dusuk | orta | yuksek (migration, silme, auth, prod-config gibi şeyler varsa yüksek)\n- highlights: en önemli 1-3 değişiklik (madde)\n\nSADECE JSON:\n{\"summary\":\"\",\"risk\":\"\",\"highlights\":[]}",
+              "role": "user"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {}
+      },
+      "id": "gemini-summary",
+      "name": "Gemini Commit Özeti",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [-580, 40],
+      "credentials": {
+        "googlePalmApi": { "id": "GEMINI_API", "name": "Google Gemini" }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=🔔 {{ $('GitHub Push').item.json.body.repository.name }} — yeni push ({{ $('GitHub Push').item.json.body.pusher.name }})\nRisk: {{ $json.content.risk }}\n\n{{ $json.content.summary }}\n\n{{ ($json.content.highlights || []).map(h => '• ' + h).join('\\n') }}",
+        "additionalFields": {}
+      },
+      "id": "tg-notify",
+      "name": "Telegram Bildir",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [-340, -60],
+      "credentials": {
+        "telegramApi": { "id": "TELEGRAM_API", "name": "Telegram Bot" }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": { "__rl": true, "value": "YOUR_SHEET_ID", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Changelog", "mode": "name" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Tarih": "={{ $now.toISO() }}",
+            "Repo": "={{ $('GitHub Push').item.json.body.repository.name }}",
+            "Özet": "={{ $json.content.summary }}",
+            "Risk": "={{ $json.content.risk }}"
+          },
+          "matchingColumns": []
+        },
+        "options": {}
+      },
+      "id": "sheets-log",
+      "name": "Changelog'a Yaz",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [-340, 140],
+      "credentials": {
+        "googleSheetsOAuth2Api": { "id": "SHEETS_API", "name": "Google Sheets" }
+      }
+    }
+  ],
+  "connections": {
+    "GitHub Push": { "main": [[{ "node": "Gemini Commit Özeti", "type": "main", "index": 0 }]] },
+    "Gemini Commit Özeti": {
+      "main": [[
+        { "node": "Telegram Bildir", "type": "main", "index": 0 },
+        { "node": "Changelog'a Yaz", "type": "main", "index": 0 }
+      ]]
+    }
+  },
+  "settings": { "executionOrder": "v1" }
+}

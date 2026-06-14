@@ -1,0 +1,145 @@
+{
+  "name": "Airtable'dan Instagram İçerik Zamanlama",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Airtable → Instagram Zamanlayıcı\nHer saat başı Airtable'daki içerik takvimini kontrol eder; zamanı gelmiş ('Zamanlandı' + tarih ≤ şimdi) gönderileri alır, Gemini ile caption'ı cilalar + hashtag ekler, Instagram Graph API ile yayınlar ve Airtable'da 'Yayınlandı' olarak işaretler.\n\n**Tetikleyici:** Her saat\n**Gerekli:** Airtable (ücretsiz), IG Business + Graph API",
+        "height": 250,
+        "width": 470,
+        "color": 5
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-880, -260]
+    },
+    {
+      "parameters": {
+        "rule": { "interval": [{ "field": "hours", "hoursInterval": 1 }] }
+      },
+      "id": "trigger-schedule",
+      "name": "Her Saat",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-880, 40]
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": { "__rl": true, "value": "YOUR_BASE_ID", "mode": "id" },
+        "table": { "__rl": true, "value": "İçerik Takvimi", "mode": "name" },
+        "options": { "filterByFormula": "=AND({Durum}='Zamanlandı', {Tarih}<=NOW())" }
+      },
+      "id": "airtable-read",
+      "name": "Zamanı Gelenler",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [-660, 40],
+      "credentials": {
+        "airtableTokenApi": { "id": "AIRTABLE_API", "name": "Airtable" }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Aşağıdaki Instagram gönderi taslağını yayına hazır hale getir.\n\nTaslak caption: \"\"\"{{ $json.fields.Caption }}\"\"\"\nKonu/etiketler: {{ $json.fields.Konu }}\n\nKurallar:\n- Caption'ı akıcılaştır, emoji ekle (abartma), bir CTA koy.\n- Sonuna 8-12 alakalı hashtag ekle (Türkçe + İngilizce karışık).\nSADECE JSON:\n{\"caption\":\"\",\"hashtags\":\"\"}",
+              "role": "user"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {}
+      },
+      "id": "gemini-polish",
+      "name": "Gemini Caption",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [-440, 40],
+      "credentials": {
+        "googlePalmApi": { "id": "GEMINI_API", "name": "Google Gemini" }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v19.0/YOUR_IG_USER_ID/media",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "image_url", "value": "={{ $('Zamanı Gelenler').item.json.fields.GorselURL }}" },
+            { "name": "caption", "value": "={{ $json.content.caption }}\n\n{{ $json.content.hashtags }}" },
+            { "name": "access_token", "value": "YOUR_IG_ACCESS_TOKEN" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "http-ig-create",
+      "name": "IG Medya Oluştur",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-220, 40]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v19.0/YOUR_IG_USER_ID/media_publish",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "creation_id", "value": "={{ $json.id }}" },
+            { "name": "access_token", "value": "YOUR_IG_ACCESS_TOKEN" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "http-ig-publish",
+      "name": "IG Yayınla",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [0, 40]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": { "__rl": true, "value": "YOUR_BASE_ID", "mode": "id" },
+        "table": { "__rl": true, "value": "İçerik Takvimi", "mode": "name" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $('Zamanı Gelenler').item.json.id }}",
+            "Durum": "Yayınlandı"
+          },
+          "matchingColumns": ["id"]
+        },
+        "options": {}
+      },
+      "id": "airtable-update",
+      "name": "Airtable Güncelle",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [220, 40],
+      "credentials": {
+        "airtableTokenApi": { "id": "AIRTABLE_API", "name": "Airtable" }
+      }
+    }
+  ],
+  "connections": {
+    "Her Saat": { "main": [[{ "node": "Zamanı Gelenler", "type": "main", "index": 0 }]] },
+    "Zamanı Gelenler": { "main": [[{ "node": "Gemini Caption", "type": "main", "index": 0 }]] },
+    "Gemini Caption": { "main": [[{ "node": "IG Medya Oluştur", "type": "main", "index": 0 }]] },
+    "IG Medya Oluştur": { "main": [[{ "node": "IG Yayınla", "type": "main", "index": 0 }]] },
+    "IG Yayınla": { "main": [[{ "node": "Airtable Güncelle", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

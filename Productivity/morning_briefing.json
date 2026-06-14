@@ -1,0 +1,121 @@
+{
+  "name": "Kişisel Sabah Brifingi",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Kişisel Sabah Brifingi\nHer sabah 07:00'de hava durumunu (ücretsiz wttr.in) ve bugünün takvim etkinliklerini toplar, Gemini ile motive edici, kişisel bir günaydın brifingine dönüştürür ve Telegram'a yollar.\n\n**Tetikleyici:** Her gün 07:00",
+        "height": 220,
+        "width": 440,
+        "color": 6
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-820, -240]
+    },
+    {
+      "parameters": {
+        "rule": { "interval": [{ "triggerAtHour": 7 }] }
+      },
+      "id": "trigger-schedule",
+      "name": "Her Sabah 07:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-820, 40]
+    },
+    {
+      "parameters": {
+        "url": "https://wttr.in/Istanbul?format=j1",
+        "options": {}
+      },
+      "id": "http-weather",
+      "name": "Hava Durumu",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-600, 40]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": { "__rl": true, "value": "YOUR_CALENDAR_ID", "mode": "list" },
+        "returnAll": true,
+        "timeMin": "={{ $today.toISO() }}",
+        "timeMax": "={{ $today.plus({ days: 1 }).toISO() }}",
+        "options": {}
+      },
+      "id": "calendar",
+      "name": "Bugünkü Etkinlikler",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [-380, 40],
+      "credentials": {
+        "googleCalendarOAuth2Api": { "id": "GCAL_API", "name": "Google Calendar" }
+      }
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "id": "aggregate",
+      "name": "Etkinlikleri Topla",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [-160, 40]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Bana sıcak, kısa ve motive edici bir Türkçe sabah brifingi yaz. Şunları doğal bir dille birleştir:\n- Günaydın + bugünün tarihi: {{ $today.toFormat('dd MMMM yyyy, EEEE') }}\n- Hava: {{ $('Hava Durumu').item.json.current_condition?.[0]?.temp_C }}°C, {{ $('Hava Durumu').item.json.current_condition?.[0]?.lang_tr?.[0]?.value || $('Hava Durumu').item.json.current_condition?.[0]?.weatherDesc?.[0]?.value }}\n- Bugünkü etkinlikler (varsa madde madde): {{ JSON.stringify($json.data.map(e => ({ baslik: e.summary, saat: e.start?.dateTime }))) }}\n- Sonunda güne dair tek cümlelik küçük bir motivasyon.\nEmoji kullanabilirsin ama abartma.",
+              "role": "user"
+            }
+          ]
+        },
+        "simplify": true,
+        "options": {}
+      },
+      "id": "gemini-brief",
+      "name": "Gemini Brifing",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [60, 40],
+      "credentials": {
+        "googlePalmApi": { "id": "GEMINI_API", "name": "Google Gemini" }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.content }}",
+        "additionalFields": {}
+      },
+      "id": "tg-send",
+      "name": "Telegram Gönder",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [280, 40],
+      "credentials": {
+        "telegramApi": { "id": "TELEGRAM_API", "name": "Telegram Bot" }
+      }
+    }
+  ],
+  "connections": {
+    "Her Sabah 07:00": { "main": [[{ "node": "Hava Durumu", "type": "main", "index": 0 }]] },
+    "Hava Durumu": { "main": [[{ "node": "Bugünkü Etkinlikler", "type": "main", "index": 0 }]] },
+    "Bugünkü Etkinlikler": { "main": [[{ "node": "Etkinlikleri Topla", "type": "main", "index": 0 }]] },
+    "Etkinlikleri Topla": { "main": [[{ "node": "Gemini Brifing", "type": "main", "index": 0 }]] },
+    "Gemini Brifing": { "main": [[{ "node": "Telegram Gönder", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

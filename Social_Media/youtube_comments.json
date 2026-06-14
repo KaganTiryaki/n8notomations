@@ -1,0 +1,125 @@
+{
+  "name": "YouTube Yorum Özetleme & Duygu Analizi",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## YouTube Yorum Özeti\nBir videonun yorumlarını YouTube Data API ile çeker, Gemini ile tek raporda özetler: genel duygu, öne çıkan temalar, sık sorulan sorular ve önerilen yanıtlar. Raporu Telegram'a yollar.\n\n**Tetikleyici:** Her gün 18:00\n**Gerekli:** YouTube Data API anahtarı (ücretsiz kota)",
+        "height": 240,
+        "width": 470,
+        "color": 5
+      },
+      "id": "note-main",
+      "name": "Açıklama",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-840, -250]
+    },
+    {
+      "parameters": {
+        "rule": { "interval": [{ "triggerAtHour": 18 }] }
+      },
+      "id": "trigger-schedule",
+      "name": "Her Gün 18:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-840, 40]
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/youtube/v3/commentThreads",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "part", "value": "snippet" },
+            { "name": "videoId", "value": "YOUR_VIDEO_ID" },
+            { "name": "maxResults", "value": "100" },
+            { "name": "order", "value": "time" },
+            { "name": "key", "value": "YOUR_YOUTUBE_API_KEY" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "http-comments",
+      "name": "Yorumları Çek",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-620, 40]
+    },
+    {
+      "parameters": { "fieldToSplitOut": "items", "options": {} },
+      "id": "split",
+      "name": "Yorumlara Ayır",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [-400, 40]
+    },
+    {
+      "parameters": {
+        "fieldsToAggregate": {
+          "fieldToAggregate": [
+            { "fieldToAggregate": "snippet.topLevelComment.snippet.textOriginal", "renameField": true, "outputFieldName": "yorum" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "aggregate",
+      "name": "Yorumları Birleştir",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [-180, 40]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.0 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Aşağıda bir YouTube videosunun izleyici yorumları var. Türkçe bir analiz raporu çıkar:\n1. Genel duygu dağılımı (yaklaşık % pozitif/nötr/negatif)\n2. En çok konuşulan 3-5 tema\n3. Sık sorulan sorular ve her birine önerilen kısa yanıt\n4. Dikkat edilmesi gereken eleştiriler\nBaşlıklı, düz metin.\n\nYorumlar: {{ JSON.stringify($json.yorum) }}",
+              "role": "user"
+            }
+          ]
+        },
+        "simplify": true,
+        "options": {}
+      },
+      "id": "gemini-analyze",
+      "name": "Gemini Yorum Analizi",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [40, 40],
+      "credentials": {
+        "googlePalmApi": { "id": "GEMINI_API", "name": "Google Gemini" }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=🎬 YouTube Yorum Raporu\n\n{{ $json.content }}",
+        "additionalFields": {}
+      },
+      "id": "tg-report",
+      "name": "Telegram Rapor",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [260, 40],
+      "credentials": {
+        "telegramApi": { "id": "TELEGRAM_API", "name": "Telegram Bot" }
+      }
+    }
+  ],
+  "connections": {
+    "Her Gün 18:00": { "main": [[{ "node": "Yorumları Çek", "type": "main", "index": 0 }]] },
+    "Yorumları Çek": { "main": [[{ "node": "Yorumlara Ayır", "type": "main", "index": 0 }]] },
+    "Yorumlara Ayır": { "main": [[{ "node": "Yorumları Birleştir", "type": "main", "index": 0 }]] },
+    "Yorumları Birleştir": { "main": [[{ "node": "Gemini Yorum Analizi", "type": "main", "index": 0 }]] },
+    "Gemini Yorum Analizi": { "main": [[{ "node": "Telegram Rapor", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}
